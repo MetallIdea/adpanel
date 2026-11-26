@@ -23,6 +23,7 @@ export const filesApi = createApi({
         url: '/files',
         params: path ? { path } : undefined,
       }),
+      transformResponse: (response: { files: FileEntry[] }) => response.files,
     }),
     uploadFile: builder.mutation<{ message: string; name: string; path: string; size: number }, { file: File; path?: string }>({
       query: ({ file, path }) => {

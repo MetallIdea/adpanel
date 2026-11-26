@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -18,12 +19,17 @@ type Config struct {
 // DefaultConfig создаёт конфигурацию с значениями по умолчанию.
 // Значения переопределяются через переменные окружения:
 //
-//	FILES_ROOT_DIR    — путь к корневой директории (по умолчанию: /var/www/files).
+//	FILES_ROOT_DIR    — путь к корневой директории (по умолчанию: директория исполняемого файла).
 //	MAX_UPLOAD_SIZE   — максимальный размер файла в байтах (по умолчанию: 104857600 = 100MB).
 func DefaultConfig() Config {
 	rootDir := os.Getenv("FILES_ROOT_DIR")
 	if rootDir == "" {
-		rootDir = "/var/www/files"
+		exePath, err := os.Executable()
+		if err == nil {
+			rootDir = filepath.Dir(exePath)
+		} else {
+			rootDir = "."
+		}
 	}
 
 	maxUploadSize := int64(100 * 1024 * 1024) // 100MB по умолчанию
