@@ -27,8 +27,16 @@ export function FilesList({ currentPath, onNavigate }: FilesListProps) {
   const [mkdirVisible, setMkdirVisible] = useState(false)
   const [newDirName, setNewDirName] = useState('')
   const [selectedFile, setSelectedFile] = useState<FileEntry | null>(null)
+  const { data: filesData, isLoading, refetch } = useGetFilesQuery({ path: currentPath })
 
-  const { data: files, isLoading, refetch } = useGetFilesQuery({ path: currentPath })
+  const currentDisplayPath = filesData?.path ?? currentPath
+
+  const goToParentDirectory = () => {
+    if (!currentDisplayPath) return
+    const parts = currentDisplayPath.split('/').filter(Boolean)
+    parts.pop()
+    onNavigate(parts.join('/'))
+  }
 
   const [uploadFile, { isLoading: isUploading }] = useUploadFileMutation()
   const [deleteFile, { isLoading: isDeleting }] = useDeleteFileMutation()
@@ -48,6 +56,7 @@ export function FilesList({ currentPath, onNavigate }: FilesListProps) {
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '-'
     const d = new Date(dateStr)
+    if (isNaN(d.getTime())) return dateStr
     return d.toLocaleDateString('ru-RU', {
       day: '2-digit',
       month: '2-digit',
@@ -163,10 +172,22 @@ export function FilesList({ currentPath, onNavigate }: FilesListProps) {
   }
 
   const renderBreadcrumb = () => {
-    if (!currentPath) return null
-    const parts = currentPath.split('/').filter(Boolean)
+    if (!currentDisplayPath) return null
+    const parts = currentDisplayPath.split(/[\\/]/).filter(Boolean)
     return (
       <div className="flex align-items-center gap-1 mb-3 flex-wrap">
+        {parts.length > 0 && (
+          <>
+            <Button
+              label="Вверх"
+              icon="pi pi-arrow-up"
+              onClick={goToParentDirectory}
+              text
+              size="small"
+            />
+            <span className="text-gray-400">/</span>
+          </>
+        )}
         <Button
           label="Корень"
           icon="pi pi-home"
@@ -200,10 +221,26 @@ export function FilesList({ currentPath, onNavigate }: FilesListProps) {
       {/* Breadcrumb */}
       {renderBreadcrumb()}
 
+      {/* Toolbar */}
+      <div className="flex align-items-center gap-2 mb-3">
+        <Button
+          label="Загрузить"
+          icon="pi pi-upload"
+          onClick={() => setUploadVisible(true)}
+          disabled={isUploading}
+        />
+        <Button
+          label="Создать папку"
+          icon="pi pi-folder-plus"
+          onClick={() => setMkdirVisible(true)}
+          disabled={isCreating}
+        />
+      </div>
+
       {/* Files Table */}
       <div className="p-card">
         <DataTable
-          value={files}
+          value={filesData?.files ?? []}
           loading={isLoading}
           responsiveLayout="scroll"
           selection={selectedFile}
@@ -211,6 +248,7 @@ export function FilesList({ currentPath, onNavigate }: FilesListProps) {
           rowClassName={(file: FileEntry) =>
             file.type === 'folder' ? 'cursor-pointer hover:bg-blue-50' : 'cursor-pointer hover:bg-gray-50'
           }
+          onRowClick={(e: DataTableRowClickEvent) => handleNavigate(e.data as FileEntry)}
           onRowDoubleClick={(e: DataTableRowClickEvent) => handleNavigate(e.data as FileEntry)}
           dataKey="name"
         >
@@ -233,11 +271,10 @@ export function FilesList({ currentPath, onNavigate }: FilesListProps) {
             field="type"
             header="Тип"
             body={(file: FileEntry) => (
-              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                file.type === 'folder'
+              <span className={`px-2 py-1 rounded-full text-xs font-medium ${file.type === 'folder'
                   ? 'bg-yellow-100 text-yellow-800'
                   : 'bg-blue-100 text-blue-800'
-              }`}>
+                }`}>
                 {file.type === 'folder' ? 'Папка' : 'Файл'}
               </span>
             )}

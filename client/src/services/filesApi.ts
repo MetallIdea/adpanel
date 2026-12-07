@@ -1,6 +1,11 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { API_BASE_URL } from '../constants/api'
 
+export interface FilesResult {
+  path: string;
+  files: FileEntry[];
+}
+
 export interface FileEntry {
   name: string
   type: 'file' | 'folder'
@@ -18,12 +23,11 @@ export const filesApi = createApi({
   reducerPath: 'filesApi',
   baseQuery: fetchBaseQuery({ baseUrl: API_BASE_URL }),
   endpoints: (builder) => ({
-    getFiles: builder.query<FileEntry[], { path?: string }>({
+    getFiles: builder.query<FilesResult, { path?: string }>({
       query: ({ path } = {}) => ({
         url: '/files',
         params: path ? { path } : undefined,
       }),
-      transformResponse: (response: { files: FileEntry[] }) => response.files,
     }),
     uploadFile: builder.mutation<{ message: string; name: string; path: string; size: number }, { file: File; path?: string }>({
       query: ({ file, path }) => {
@@ -50,12 +54,6 @@ export const filesApi = createApi({
         body: { path, name },
       }),
     }),
-    getBreadcrumb: builder.query<BreadcrumbItem[], { path?: string }>({
-      query: ({ path } = {}) => ({
-        url: '/files/breadcrumb',
-        params: path ? { path } : undefined,
-      }),
-    }),
   }),
   tagTypes: ['File'],
 })
@@ -65,5 +63,4 @@ export const {
   useUploadFileMutation,
   useDeleteFileMutation,
   useCreateDirectoryMutation,
-  useGetBreadcrumbQuery,
 } = filesApi

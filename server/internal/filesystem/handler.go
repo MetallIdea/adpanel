@@ -23,13 +23,17 @@ func NewHandler(config Config) *Handler {
 
 // ListFilesResponse — ответ на запрос списка файлов.
 type ListFilesResponse struct {
+	Path string     `json:"path"`
 	Files []FileBrief `json:"files"`
 }
 
-// FileBrief — краткая информация о файле (только name и type).
+// FileBrief — краткая информация о файле.
 type FileBrief struct {
-	Name string     `json:"name"`
-	Type FileType   `json:"type"`
+	Name     string     `json:"name"`
+	Type     FileType   `json:"type"`
+	Size     int64      `json:"size"`
+	Path     string     `json:"path"`
+	Modified string     `json:"modified"`
 }
 
 // ListFiles обрабатывает GET /api/files.
@@ -88,16 +92,22 @@ func (h *Handler) ListFiles(c *gin.Context) {
 		return
 	}
 
-	// Формируем ответ только с name и type.
+	// Формируем ответ.
 	files := make([]FileBrief, 0, len(fileList))
 	for _, f := range fileList {
 		files = append(files, FileBrief{
-			Name: f.Name,
-			Type: f.Type,
+			Name:     f.Name,
+			Type:     f.Type,
+			Size:     f.Size,
+			Path:     f.Path,
+			Modified: f.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		})
 	}
 
-	c.JSON(http.StatusOK, ListFilesResponse{Files: files})
+	c.JSON(http.StatusOK, ListFilesResponse{
+		Path: absPath,
+		Files: files,
+	})
 }
 
 // UploadFile обрабатывает POST /api/files/upload.
