@@ -1,10 +1,12 @@
 package filesystem
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,13 +23,17 @@ func NewHandler(config Config) *Handler {
 
 // ListFilesResponse — ответ на запрос списка файлов.
 type ListFilesResponse struct {
+	Path string     `json:"path"`
 	Files []FileBrief `json:"files"`
 }
 
-// FileBrief — краткая информация о файле (только name и type).
+// FileBrief — краткая информация о файле.
 type FileBrief struct {
-	Name string     `json:"name"`
-	Type FileType   `json:"type"`
+	Name     string     `json:"name"`
+	Type     FileType   `json:"type"`
+	Size     int64      `json:"size"`
+	Path     string     `json:"path"`
+	Modified string     `json:"modified"`
 }
 
 // ListFiles обрабатывает GET /api/files.
@@ -86,16 +92,22 @@ func (h *Handler) ListFiles(c *gin.Context) {
 		return
 	}
 
-	// Формируем ответ только с name и type.
+	// Формируем ответ.
 	files := make([]FileBrief, 0, len(fileList))
 	for _, f := range fileList {
 		files = append(files, FileBrief{
-			Name: f.Name,
-			Type: f.Type,
+			Name:     f.Name,
+			Type:     f.Type,
+			Size:     f.Size,
+			Path:     f.Path,
+			Modified: f.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		})
 	}
 
-	c.JSON(http.StatusOK, ListFilesResponse{Files: files})
+	c.JSON(http.StatusOK, ListFilesResponse{
+		Path: absPath,
+		Files: files,
+	})
 }
 
 // UploadFile обрабатывает POST /api/files/upload.
@@ -270,5 +282,109 @@ func (h *Handler) UploadFile(c *gin.Context) {
 		"message": "file uploaded successfully",
 		"name":    safeName,
 		"size":    written,
+	})
+}
+
+// parsePath нормализует путь из query параметров.
+func parsePath(p string) string {
+	if p == "" || p == "/" {
+		return ""
+	}
+	p = strings.TrimPrefix(p, "/")
+	return filepath.Clean(p)
+}
+
+// formatSize форматирует размер файла в читаемый вид.
+func formatSize(size int64) string {
+	const (
+		KB = 1024
+		MB = KB * 1024
+		GB = MB * 1024
+	)
+
+	switch {
+	case size >= GB:
+		return fmt.Sprintf("%.2f GB", float64(size)/GB)
+	case size >= MB:
+		return fmt.Sprintf("%.2f MB", float64(size)/MB)
+	case size >= KB:
+		return fmt.Sprintf("%.2f KB", float64(size)/KB)
+	default:
+		return fmt.Sprintf("%d B", size)
+	}
+}
+
+// DeleteFile обрабатывает DELETE /api/files/:path.
+func (h *Handler) DeleteFile(c *gin.Context) {
+	path := c.Param("path")
+	if path == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "path is required",
+		})
+		return
+	}
+
+	absPath, err := h.config.ResolvePath(path)
+	if err != nil {
+		if err == ErrPathTraversal || err == ErrSymlinkTraversal {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "access denied",
+			})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid path",
+		})
+		return
+	}
+
+	if err := os.RemoveAll(absPath); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "deleted successfully"})
+}
+
+// CreateDirectory обрабатывает POST /api/files/mkdir.
+func (h *Handler) CreateDirectory(c *gin.Context) {
+	var req struct {
+		Path string `json:"path" binding:"required"`
+		Name string `json:"name" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid request body",
+		})
+		return
+	}
+
+	dirPath := filepath.Join(req.Path, req.Name)
+	absPath, err := h.config.ResolvePath(dirPath)
+	if err != nil {
+		if err == ErrPathTraversal || err == ErrSymlinkTraversal {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "access denied",
+			})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid path",
+		})
+		return
+	}
+
+	if err := os.MkdirAll(absPath, 0755); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "directory created",
+		"path":    filepath.Join(req.Path, req.Name),
 	})
 }

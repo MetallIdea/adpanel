@@ -33,7 +33,6 @@ export function DoughnutMetric({ percentage, color, label }: DoughnutMetricProps
         legend: { display: false },
         tooltip: { enabled: false },
       },
-      animation: { animate: true },
     }),
     []
   )
